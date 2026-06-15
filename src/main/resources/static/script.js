@@ -20,7 +20,6 @@ function renderTable() {
      console.log("Current Page:", currentPage);
      console.log("Total Filtered Data:", filteredEmployees.length);
      console.log("Rendering Table with:", filteredEmployees);
-     // console.log(filteredEmployees.length);
 
      const tbody = document.querySelector("#employeeTableBody");
      tbody.innerHTML = "";
@@ -109,13 +108,11 @@ async function loadEmployees() {
 
         const res = await fetch(API_URL);
 
-        // ✅ REMOVE strict res.ok check (this was breaking your app)
-
         const data = await res.json();
 
         console.log("API DATA:", data);
 
-        // ✅ Safe fallback instead of throwing error
+        // Safe fallback instead of throwing error
         if (!Array.isArray(data)) {
             console.warn("Invalid data format, using empty array");
             allEmployees = [];
@@ -129,12 +126,11 @@ async function loadEmployees() {
 
         currentPage = 1;
 
-        renderTable(); // ✅ ALWAYS RUN
+        renderTable();
 
     } catch (err) {
         console.error("ERROR:", err);
 
-        // ✅ IMPORTANT: still render empty table instead of breaking UI
         allEmployees = [];
         employeeData = [];
         filteredEmployees = [];
@@ -142,7 +138,6 @@ async function loadEmployees() {
         renderTable();
     }
 
-    // ✅ Keep buttons disabled initially
     document.getElementById("updateBtn").disabled = true;
     document.getElementById("deleteBtn").disabled = true;
 }
@@ -152,7 +147,7 @@ function deleteEmployee(id) {
     fetch(`${API_URL}/${id}`, {
         method: "DELETE"
     })
-    .then(() => loadEmployees());  // reload → index auto reset
+    .then(() => loadEmployees());
 }
 
 
@@ -256,8 +251,7 @@ document.getElementById("deleteBtn").addEventListener("click", async () => {
 
     if (!confirmDelete) return;
 
-    try
-    {
+    try {
         const res = await fetch(`${API_URL}/${selectedEmployeeId}`, {
             method: "DELETE"
         });
@@ -291,8 +285,7 @@ function sortEmployees() {
     selectedEmployeeId = null;
     selectedRow = null;
 
-    const sortValue =
-        document.getElementById("sortOption").value;
+    const sortValue = document.getElementById("sortOption").value;
 
     let sortedData = [...filteredEmployees];
 
@@ -304,7 +297,7 @@ function sortEmployees() {
         );
     }
 
-    // Sort By Date (FIXED)
+    // Sort By Date
     else if (sortValue === "date") {
         sortedData.sort((a, b) => {
             const dateA = a.joiningDate ? new Date(a.joiningDate) : new Date(0);
@@ -328,19 +321,16 @@ function sortEmployees() {
 }
 
 
-// window.onload = loadEmployees;
-
 function searchEmployees() {
 
     selectedEmployeeId = null;
     selectedRow = null;
 
-    const searchText =
-        document
-            .getElementById("searchInput")
-            .value
-            .toLowerCase()
-            .trim();
+    const searchText = document
+        .getElementById("searchInput")
+        .value
+        .toLowerCase()
+        .trim();
 
     // If empty → reset data
     if (searchText === "") {
@@ -385,23 +375,16 @@ function setupPagination() {
     // PREVIOUS
     const prev = document.createElement("button");
     prev.innerText = "<< Previous";
+    prev.className = "prev-btn";
     prev.disabled = currentPage === 1;
-
-    prev.addEventListener("click", () => {
-        if (currentPage > 1) {
-            currentPage--;
-            renderTable();
-            window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-    }); // ✅ FIXED: Changed }; to });
-
     pagination.appendChild(prev);
 
     // PAGE NUMBERS
     for (let i = 1; i <= totalPages; i++) {
-
         const btn = document.createElement("button");
         btn.innerText = i;
+        btn.className = "page-btn";
+        btn.dataset.page = i;
 
         if (i === currentPage) {
             btn.style.fontWeight = "bold";
@@ -409,30 +392,46 @@ function setupPagination() {
             btn.style.color = "white";
         }
 
-        btn.addEventListener("click", () => {
-            if (currentPage !== i) {
-                currentPage = i;
-                renderTable();
-                window.scrollTo({ top: 0, behavior: "smooth" });
-            }
-        }); // ✅ FIXED: Changed }; to });
-
         pagination.appendChild(btn);
     }
 
     // NEXT
     const next = document.createElement("button");
     next.innerText = "Next >>";
+    next.className = "next-btn";
     next.disabled = currentPage === totalPages;
+    pagination.appendChild(next);
 
-    next.addEventListener("click", () => {
+    // EVENT DELEGATION - Single listener for all buttons
+    pagination.removeEventListener("click", handlePaginationClick);
+    pagination.addEventListener("click", handlePaginationClick);
+}
+
+
+function handlePaginationClick(e) {
+    const btn = e.target;
+    const totalPages = Math.ceil(filteredEmployees.length / rowsPerPage);
+
+    if (btn.classList.contains("prev-btn")) {
+        if (currentPage > 1) {
+            currentPage--;
+            renderTable();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }
+    else if (btn.classList.contains("next-btn")) {
         if (currentPage < totalPages) {
             currentPage++;
             renderTable();
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
-    }); // ✅ FIXED: Changed }; to });
-
-    pagination.appendChild(next);
+    }
+    else if (btn.classList.contains("page-btn")) {
+        const pageNum = parseInt(btn.dataset.page);
+        if (pageNum !== currentPage) {
+            currentPage = pageNum;
+            renderTable();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }
 }
-
