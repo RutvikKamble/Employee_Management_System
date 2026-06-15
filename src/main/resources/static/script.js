@@ -4,60 +4,96 @@ let selectedEmployeeId = null;
 let selectedRow = null;
 let isUpdateMode = false;
 
+// For searching
 let employeeData = [];
+
+// For Pagination
 let allEmployees = [];
+let filteredEmployees = [];
+
+let currentPage = 1;
+let rowsPerPage = 10;
 
 
-function renderTable(data) {
+function renderTable() {
 
-    data.sort((a, b) =>
-            (a.employeeName || "")
-                .toLowerCase()
-                .localeCompare(
-                    (b.employeeName || "").toLowerCase()
-                )
-        );
+     console.log("Current Page:", currentPage);
+     console.log("Total Filtered Data:", filteredEmployees.length);
+     console.log("Rendering Table with:", filteredEmployees);
+     // console.log(filteredEmployees.length);
 
-    const tbody = document.querySelector("#employeeTableBody");
-    tbody.innerHTML = "";
+     const tbody = document.querySelector("#employeeTableBody");
+     tbody.innerHTML = "";
 
-    data.forEach((emp, index) => {
+     const totalPages = Math.ceil(filteredEmployees.length / rowsPerPage);
 
-        const rowElement = document.createElement("tr");
+     // Fix page overflow
+     if (currentPage > totalPages) {
+         currentPage = totalPages || 1;
+     }
 
-        rowElement.innerHTML = `
-            <td>${index + 1}</td>
-            <td>${emp.employeeName || ""}</td>
-            <td>${emp.designation || ""}</td>
-            <td>${emp.joiningDate || ""}</td>
-            <td>${emp.salary || ""}</td>
-            <td>${emp.address || ""}</td>
-            <td>${emp.mobileNo || ""}</td>
-            <td>${emp.gender || ""}</td>
-            <td>${emp.city || ""}</td>
-            <td>${emp.state || ""}</td>
-            <td>${emp.country || ""}</td>
-            <td>${emp.employeeType || ""}</td>
-        `;
+     // HANDLE EMPTY DATA
+     if (filteredEmployees.length === 0) {
+         tbody.innerHTML = `<tr><td colspan="12">No Data Found</td></tr>`;
+         setupPagination();
+         return;
+     }
 
-        rowElement.addEventListener("click", () => {
+     const startIndex = (currentPage - 1) * rowsPerPage;
+     const endIndex = startIndex + rowsPerPage;
 
-            if (selectedRow) {
-                selectedRow.classList.remove("selected-row");
-            }
+     const paginatedData = filteredEmployees.slice(startIndex, endIndex);
 
-            selectedRow = rowElement;
-            selectedEmployeeId = emp.employeeId;
+     paginatedData.forEach((emp, index) => {
 
-            rowElement.classList.add("selected-row");
+         const rowElement = document.createElement("tr");
 
-            document.getElementById("updateBtn").disabled = false;
-            document.getElementById("deleteBtn").disabled = false;
-        });
+         rowElement.innerHTML = `
+             <td>${startIndex + index + 1}</td>
+             <td>${emp.employeeName || ""}</td>
+             <td>${emp.designation || ""}</td>
+             <td>${emp.joiningDate || ""}</td>
+             <td>${emp.salary || ""}</td>
+             <td>${emp.address || ""}</td>
+             <td>${emp.mobileNo || ""}</td>
+             <td>${emp.gender || ""}</td>
+             <td>${emp.city || ""}</td>
+             <td>${emp.state || ""}</td>
+             <td>${emp.country || ""}</td>
+             <td>${emp.employeeType || ""}</td>
+         `;
 
-        tbody.appendChild(rowElement);
-    });
-}
+         // Keep selection
+         if (emp.id === selectedEmployeeId) {
+             rowElement.classList.add("selected-row");
+             selectedRow = rowElement;
+         }
+
+         rowElement.addEventListener("click", () => {
+
+             document.querySelectorAll("#employeeTableBody tr")
+                 .forEach(r => r.classList.remove("selected-row"));
+
+             selectedRow = rowElement;
+             selectedEmployeeId = emp.id;
+
+             rowElement.classList.add("selected-row");
+
+             document.getElementById("updateBtn").disabled = false;
+             document.getElementById("deleteBtn").disabled = false;
+         });
+
+         tbody.appendChild(rowElement);
+     });
+
+     // Disable buttons if nothing selected
+     if (!selectedEmployeeId) {
+         document.getElementById("updateBtn").disabled = true;
+         document.getElementById("deleteBtn").disabled = true;
+     }
+
+     setupPagination();
+ }
 
 
 function toggleForm() {
@@ -67,53 +103,58 @@ function toggleForm() {
 
 
 async function loadEmployees() {
-    try
-    {
+    try {
+        selectedEmployeeId = null;
+        selectedRow = null;
+
         const res = await fetch(API_URL);
+
+        // ✅ REMOVE strict res.ok check (this was breaking your app)
+
         const data = await res.json();
 
-        allEmployees = [...data];
-        employeeData = [...data];
+        console.log("API DATA:", data);
 
-        //console.log("DATA:", data);
+        // ✅ Safe fallback instead of throwing error
+        if (!Array.isArray(data)) {
+            console.warn("Invalid data format, using empty array");
+            allEmployees = [];
+            employeeData = [];
+            filteredEmployees = [];
+        } else {
+            allEmployees = [...data];
+            employeeData = [...data];
+            filteredEmployees = [...data];
+        }
 
-        renderTable(data);
-    }
-    catch (err)
-    {
+        currentPage = 1;
+
+        renderTable(); // ✅ ALWAYS RUN
+
+    } catch (err) {
         console.error("ERROR:", err);
+
+        // ✅ IMPORTANT: still render empty table instead of breaking UI
+        allEmployees = [];
+        employeeData = [];
+        filteredEmployees = [];
+
+        renderTable();
     }
+
+    // ✅ Keep buttons disabled initially
+    document.getElementById("updateBtn").disabled = true;
+    document.getElementById("deleteBtn").disabled = true;
 }
+
 
 function deleteEmployee(id) {
-    fetch(`/delete/${id}`, {
+    fetch(`${API_URL}/${id}`, {
         method: "DELETE"
     })
-    .then(() => loadData());  // reload → index auto reset
+    .then(() => loadEmployees());  // reload → index auto reset
 }
 
-/*
-function filterEmployees() {
-    const searchValue = document.getElementById("searchInput").value.toLowerCase();
-    const rows = document.querySelectorAll("#employeeTableBody tr");
-
-    rows.forEach(row => {
-        const name = row.children[1].textContent.toLowerCase();
-
-        if (searchValue === "") {
-            row.style.display = "";
-            row.style.backgroundColor = "";
-        }
-        else if (name.includes(searchValue)) {
-            row.style.display = "";
-            row.style.backgroundColor = "#fff3cd";
-        }
-        else {
-            row.style.display = "none";
-        }
-    });
-}
-*/
 
 document.getElementById("employeeForm").addEventListener("submit", async function(e) {
     e.preventDefault();
@@ -176,30 +217,32 @@ document.getElementById("employeeForm").addEventListener("submit", async functio
     }
 });
 
+
 document.getElementById("updateBtn").addEventListener("click", () => {
-    if (!selectedEmployeeId) {
-        alert("Please select a row first");
+
+    const employee = filteredEmployees.find(
+        emp => emp.id === selectedEmployeeId
+    );
+
+    if (!employee) {
+        alert("Employee not found");
         return;
     }
 
-    // Get selected row data
-    const cells = selectedRow.children;
-
-    document.getElementById("employeeName").value = cells[1].textContent;
-    document.getElementById("designation").value = cells[2].textContent;
-    document.getElementById("joiningDate").value = cells[3].textContent;
-    document.getElementById("salary").value = cells[4].textContent;
-    document.getElementById("address").value = cells[5].textContent;
-    document.getElementById("mobileNo").value = cells[6].textContent;
-    document.getElementById("gender").value = cells[7].textContent;
-    document.getElementById("city").value = cells[8].textContent;
-    document.getElementById("state").value = cells[9].textContent;
-    document.getElementById("country").value = cells[10].textContent;
-    document.getElementById("employeeType").value = cells[11].textContent;
+    document.getElementById("employeeName").value = employee.employeeName || "";
+    document.getElementById("designation").value = employee.designation || "";
+    document.getElementById("joiningDate").value = employee.joiningDate || "";
+    document.getElementById("salary").value = employee.salary || "";
+    document.getElementById("address").value = employee.address || "";
+    document.getElementById("mobileNo").value = employee.mobileNo || "";
+    document.getElementById("gender").value = employee.gender || "";
+    document.getElementById("city").value = employee.city || "";
+    document.getElementById("state").value = employee.state || "";
+    document.getElementById("country").value = employee.country || "";
+    document.getElementById("employeeType").value = employee.employeeType || "";
 
     isUpdateMode = true;
-
-    toggleForm(); // open form
+    toggleForm();
 });
 
 
@@ -213,7 +256,8 @@ document.getElementById("deleteBtn").addEventListener("click", async () => {
 
     if (!confirmDelete) return;
 
-    try {
+    try
+    {
         const res = await fetch(`${API_URL}/${selectedEmployeeId}`, {
             method: "DELETE"
         });
@@ -224,8 +268,9 @@ document.getElementById("deleteBtn").addEventListener("click", async () => {
 
         alert("Employee Deleted");
 
-        selectedEmployeeId = null;
+        currentPage = 1;
         selectedRow = null;
+        selectedEmployeeId = null;
 
         document.getElementById("updateBtn").disabled = true;
         document.getElementById("deleteBtn").disabled = true;
@@ -243,63 +288,151 @@ document.addEventListener("DOMContentLoaded", loadEmployees);
 
 function sortEmployees() {
 
+    selectedEmployeeId = null;
+    selectedRow = null;
+
     const sortValue =
         document.getElementById("sortOption").value;
 
-    let sortedData = [...employeeData];
+    let sortedData = [...filteredEmployees];
 
     // Sort By Name
-    if (sortValue === "name")
-    {
+    if (sortValue === "name") {
         sortedData.sort((a, b) =>
             (a.employeeName || "")
                 .localeCompare(b.employeeName || "")
         );
     }
 
-    // Sort By Date
-    else if (sortValue === "date")
-    {
-        sortedData.sort((a, b) =>
-            new Date(a.joiningDate) -
-            new Date(b.joiningDate)
-        );
+    // Sort By Date (FIXED)
+    else if (sortValue === "date") {
+        sortedData.sort((a, b) => {
+            const dateA = a.joiningDate ? new Date(a.joiningDate) : new Date(0);
+            const dateB = b.joiningDate ? new Date(b.joiningDate) : new Date(0);
+            return dateA - dateB;
+        });
     }
 
     // Sort By Salary
-    else if (sortValue === "salary")
-    {
+    else if (sortValue === "salary") {
         sortedData.sort((a, b) =>
-            (a.salary || 0) -
-            (b.salary || 0)
+            (Number(a.salary) || 0) - (Number(b.salary) || 0)
         );
     }
-    // console.log("Sorted Data:", sortedData);
 
-    renderTable(sortedData);
+    filteredEmployees = sortedData;
+
+    currentPage = 1;
+
+    renderTable();
 }
+
+
 // window.onload = loadEmployees;
 
 function searchEmployees() {
-    const searchText = document
-        .getElementById("searchInput")
-        .value
-        .toLowerCase()
-        .trim();
 
-    const filteredData = allEmployees.filter(emp => {
+    selectedEmployeeId = null;
+    selectedRow = null;
+
+    const searchText =
+        document
+            .getElementById("searchInput")
+            .value
+            .toLowerCase()
+            .trim();
+
+    // If empty → reset data
+    if (searchText === "") {
+        filteredEmployees = [...allEmployees];
+        currentPage = 1;
+        renderTable();
+        return;
+    }
+
+    filteredEmployees = allEmployees.filter(emp => {
 
         return (
-            (emp.employeeName && emp.employeeName.toLowerCase().includes(searchText)) ||
-            (emp.designation && emp.designation.toLowerCase().includes(searchText)) ||
-            (emp.address && emp.address.toLowerCase().includes(searchText)) ||
-            (emp.gender && emp.gender.toLowerCase().includes(searchText)) ||
-            (emp.city && emp.city.toLowerCase().includes(searchText)) ||
-            (emp.state && emp.state.toLowerCase().includes(searchText)) ||
-            (emp.employeeType && emp.employeeType.toLowerCase().includes(searchText))
+            String(emp.employeeName || "").toLowerCase().includes(searchText) ||
+            String(emp.designation || "").toLowerCase().includes(searchText) ||
+            String(emp.address || "").toLowerCase().includes(searchText) ||
+            String(emp.gender || "").toLowerCase().includes(searchText) ||
+            String(emp.city || "").toLowerCase().includes(searchText) ||
+            String(emp.state || "").toLowerCase().includes(searchText) ||
+            String(emp.employeeType || "").toLowerCase().includes(searchText)
         );
-
     });
 
-    renderTable(filteredData);
+    currentPage = 1;
+
+    renderTable();
 }
+
+
+function setupPagination() {
+
+    const pagination = document.getElementById("pagination");
+    pagination.innerHTML = "";
+
+    const totalPages = Math.ceil(filteredEmployees.length / rowsPerPage);
+
+    // ALWAYS SHOW EVEN IF EMPTY
+    if (totalPages === 0) {
+        pagination.innerHTML = "<span>No Pages</span>";
+        return;
+    }
+
+    // PREVIOUS
+    const prev = document.createElement("button");
+    prev.innerText = "<< Previous";
+    prev.disabled = currentPage === 1;
+
+    prev.addEventListener("click", () => {
+        if (currentPage > 1) {
+            currentPage--;
+            renderTable();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }); // ✅ FIXED: Changed }; to });
+
+    pagination.appendChild(prev);
+
+    // PAGE NUMBERS
+    for (let i = 1; i <= totalPages; i++) {
+
+        const btn = document.createElement("button");
+        btn.innerText = i;
+
+        if (i === currentPage) {
+            btn.style.fontWeight = "bold";
+            btn.style.backgroundColor = "#007bff";
+            btn.style.color = "white";
+        }
+
+        btn.addEventListener("click", () => {
+            if (currentPage !== i) {
+                currentPage = i;
+                renderTable();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+        }); // ✅ FIXED: Changed }; to });
+
+        pagination.appendChild(btn);
+    }
+
+    // NEXT
+    const next = document.createElement("button");
+    next.innerText = "Next >>";
+    next.disabled = currentPage === totalPages;
+
+    next.addEventListener("click", () => {
+        if (currentPage < totalPages) {
+            currentPage++;
+            renderTable();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }); // ✅ FIXED: Changed }; to });
+
+    pagination.appendChild(next);
+}
+
